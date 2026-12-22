@@ -1,0 +1,33 @@
+# Figure forensics
+
+Start with original observations and plotting inputs. Compare the source to the PDF independently. The standard indexed PDF path is `extract_curves.py INDEX --out-dir DIR`. Inspect the rendered page and `panels` for axis ticks, facet boundaries, legends, clipping, shading, error bars, color and width. Curves retain PDF coordinates and calibrated data separately. Avoid interpreting Bézier controls as observations, chart chrome as experimental curves, or simplified vertices as every sample.
+
+For a missed panel, supply `regions` with `doc_id`, `page`, `figure`, `subfigure`, `bbox` (PDF points), and inspected `x_range`, `y_range` and `x_scale`/`y_scale` (`linear` or `log`). Ranges are left to right and bottom to top. Auto-calibration needs three consistent monotone ticks. Without them compare only geometry. For a bitmap, inspect the axes and choose an unambiguous stroke. Use e.g. `extract_curves.py crop.png --bbox 40 20 410 280 --color '#196384' --x-range 0 100 --y-range 0 1 --out-dir digitized`. A contiguous band of color per column yields a center and half-width uncertainty. Missing or ambiguous columns stay excluded. Pixels cannot identify the sampling order. Low-resolution scans or occlusion can prevent a conclusion.
+
+A `series` list contains unique `id`, `x` and `y` arrays, `kind` (`line` or `scatter`), `space`, `unit`, `error`, `x_error` and provenance. Use source IDs for line/legend corrections. Supply matched arrays in observed order. Use the same units on both sides.
+
+## Random-stream screening
+
+Run `check_rng.py CURVES --out-dir DIR`. Read the reported generator, distribution, draw offsets, draw order, smoothing rule, trend parameters and controls. Record the environment and all attempted models. The default is bounded by 15 million model attempts and memory checks. The default seeds include 0, 1, 7, 42, 123, 2024, 2025 and 2026. Use `--seeds`, `--skips`, `--chain`, `--engines`, `--distributions`, `--smoothing` and `--budget` for justified alternatives. Single-length automatic offsets test reset and consecutive consumption. For unequal lengths give cumulative offsets explicitly. Other call types, unknown skips or shuffled coordinates require a separate verifier.
+
+- **F1** NumPy RandomState, default_rng and Python random.Random test standard normal and uniform draws. Python normal uses gauss. A skip counts scalar variates from a seeded stream. Inspect segment adjacency and reset points. A plausible stream order must explain every claimed segment without selecting a convenient suffix.
+- **F2** Use the first floor(0.75n) samples for screening, coefficient fitting and bounded model refinement. Reserve the rest. Require at least 24 points. Compare constant, linear and exponential trends. Test raw draws, centered zero-padded moving means, prefix-normalized trailing means, Gaussian smoothing and exponential moving averages. Test fixed or decaying amplitudes and a small set of step locations. Fit only simple terms. Compare prefix penalized residuals, suffix RMSE, maximum error, the trend-only prediction, and three seeds different from the chosen one. A difference test relative to another observed line is conditional. Fixed equal starts may be excluded from that test only, with the draw still consumed. Repeat any tailored hypothesis independently and mark prior knowledge.
+- A candidate must improve training and holdout RMSE by more than 65% relative to the trend and improve holdout RMSE against every control by that margin. Require a signal above the extraction error. "Within extraction precision" additionally requires all evaluated absolute residuals within the recorded bound. Approximate matches need more evidence. A trend-only fit establishes no PRNG origin. Check declared simulations, schematic drawings, jitter, bootstrap uncertainty, shared environments and legitimate initialization. Store overlay and residual plots. Never infer intent.
+
+## Cross-checks
+
+- **F3** `check_curves.py` compares full traces and local windows using second differences, then independently checks transformed x and y, before/after errors, point counts, ranges, scale, shift and labels. At least 12 varying points by default. Review changes in sampling rate, truncation and common sources before asserting reuse.
+- **F4** Compare local second differences on common x over lags −6…6. Absolute correlation above 0.97 on at least 18 residual pairs is a screening lead. Check paired samples, reported seeds, deterministic evaluation or shared conditions. A common `paired_source` explains shared randomness.
+- **F5** Stroke width/color suggest a group only. Obtain caption or text evidence for runs, mean and weighting. Distinguish a smoothed single run and a mean of independent runs. Supply `groups` as below. Require repeated series and observed common x. Compare maximum difference, location, error and missing positions. Without support state the conditional arithmetic only.
+- **F6** Verify lower and upper curves, n, population/sample definition and CI construction. SD uses the stated ddof, SEM divides SD by √n, a two-sided interval multiplies SEM by the stated quantile. Do not silently reinterpret bootstrap bands, quantiles or across-task variability. Unspecified interval definitions remain unresolved.
+- **F7** Preserve draw order for random streams and point correspondence for repeated embeddings. The set check tries axis swaps, reversals, shifts and independent scales using one-to-one nearest matches and robust refinement. Report unmatched points and occlusion. A fixed t-SNE or UMAP seed is common. More general transformations need independent verification.
+- **F8** `check_images.py INDEX [MEDIA...] --out-dir DIR` reports raw PDF stream hashes separately from original-file hashes. Attachment payloads are at file level. RGBA after EXIF orientation, perceptual hashes, color error and overlapping informative patches support different claims. A visual match provides no proof of byte identity. Inspect masks, crops, shared logos and changes of label. Videos use SHA-256 of complete files only.
+- **F9** Link `claims` to a series ID, `ref`, `kind` (`final`, `max`, `min`, `count`, `trend` or `ranking`), `value` and optional `radius`. For ranking use a series ID list and a verified `direction`. Check the same split, checkpoint, metric, smoothing and aggregation. Separate maxima from final values and vertices from true trial counts.
+
+```json
+{"groups":[
+  {"kind":"mean","target":"summary","members":["r1","r2","r3"],"ref":"p.4 Fig.2 caption","confirmed":true},
+  {"kind":"ci","lower":"lo","upper":"hi","members":["r1","r2","r3"],"n":3,"ddof":1,
+   "level":0.95,"distribution":"t","ref":"p.4 Fig.2 caption and supplement","confirmed":true}
+]}
+```

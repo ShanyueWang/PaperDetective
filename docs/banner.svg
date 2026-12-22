@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="378" viewBox="0 0 1200 378" role="img" aria-labelledby="title desc">
+  <title id="title">PaperDetective · Experiment audit for Codex</title>
+  <desc id="desc">Synthetic example, steps 30 to 64. At step 47, the displayed line is 0.032 above the arithmetic mean of three trials.</desc>
+  <rect width="1200" height="378" rx="24" fill="#0b1d2b"/>
+  <path d="M559 44 V334" stroke="#29495a"/>
+  <g font-family="Arial,Helvetica,sans-serif" fill="#f8f5ee">
+    <g transform="translate(51,51)" stroke="#5cddc0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M25 41H3V0H25L36 11V19 M24 0V12H36 M10 16H19 M10 24H15"/>
+      <circle cx="30" cy="31" r="10"/><path d="M37 38l9 9"/>
+    </g>
+    <text x="120" y="81" font-size="17" font-weight="bold" letter-spacing="3" fill="#7ae4c9">CODEX SKILL</text>
+    <text x="47" y="177" font-size="68" font-weight="bold" letter-spacing="-2.7">Paper<tspan fill="#70e3c7">Detective</tspan></text>
+    <text x="51" y="226" font-size="24" fill="#d1e1e5">Trace a claim back to its numbers.</text>
+    <path d="M51 276h454" stroke="#29495a"/>
+    <g font-family="Menlo,Consolas,monospace" font-size="16" fill="#9fb5bd">
+      <text x="51" y="318">PDF</text><text x="100" y="318" fill="#62d6bd">/</text>
+      <text x="132" y="318">arXiv</text><text x="201" y="318" fill="#62d6bd">/</text>
+      <text x="231" y="318">OpenReview</text><text x="347" y="318" fill="#62d6bd">/</text>
+      <text x="377" y="318">Code + logs</text>
+    </g>
+    <g font-family="Menlo,Consolas,monospace" font-size="15">
+      <text x="600" y="59" letter-spacing="1.9" fill="#91acb6">SYNTHETIC DATA</text>
+      <path d="M793 54h23" stroke="#70e3c7" stroke-width="3"/>
+      <text x="824" y="59">Mean</text><circle cx="917" cy="54" r="5" fill="#ffae71"/><text x="930" y="59">Reported</text>
+      <text x="1148" y="59" text-anchor="end" fill="#91acb6">F5</text>
+      <path d="M654 296.0 h494" stroke="#24414f"/><text x="600" y="301.0" fill="#85a3ac">0.30</text><path d="M654 248.2 h494" stroke="#24414f"/><text x="600" y="253.2" fill="#85a3ac">0.35</text><path d="M654 200.4 h494" stroke="#24414f"/><text x="600" y="205.4" fill="#85a3ac">0.40</text><path d="M654 152.6 h494" stroke="#24414f"/><text x="600" y="157.6" fill="#85a3ac">0.45</text><path d="M654 104.8 h494" stroke="#24414f"/><text x="600" y="109.8" fill="#85a3ac">0.50</text><path d="M654.00 92 V296" stroke="#24414f"/><text x="654.00" y="325" fill="#85a3ac" text-anchor="middle">30</text><path d="M770.24 92 V296" stroke="#24414f"/><text x="770.24" y="325" fill="#85a3ac" text-anchor="middle">38</text><path d="M901.00 92 V296" stroke="#24414f"/><text x="901.00" y="325" fill="#ffae71" text-anchor="middle">47</text><path d="M1031.76 92 V296" stroke="#24414f"/><text x="1031.76" y="325" fill="#85a3ac" text-anchor="middle">56</text><path d="M1148.00 92 V296" stroke="#24414f"/><text x="1148.00" y="325" fill="#85a3ac" text-anchor="middle">64</text>
+      <text x="1149" y="352" fill="#85a3ac" text-anchor="end" font-size="13" letter-spacing="2">STEP</text>
+    </g>
+  </g>
+  <g fill="none" stroke="#6995a4" stroke-opacity=".53" stroke-width="1.45" stroke-linejoin="round">
+    <polyline points="654.00,239.65 668.53,155.63 683.06,216.15 697.59,249.18 712.12,184.35 726.65,250.81 741.18,201.06 755.71,271.71 770.24,248.67 784.76,195.73 799.29,175.69 813.82,192.75 828.35,200.45 842.88,204.74 857.41,242.22 871.94,214.93 886.47,204.34 901.00,151.64 915.53,173.61 930.06,242.18 944.59,170.44 959.12,192.25 973.65,200.11 988.18,155.08 1002.71,139.13 1017.24,140.56 1031.76,197.89 1046.29,178.24 1060.82,154.90 1075.35,131.43 1089.88,178.19 1104.41,166.46 1118.94,195.35 1133.47,196.45 1148.00,127.32"/>
+    <polyline points="654.00,217.23 668.53,253.15 683.06,199.85 697.59,244.55 712.12,160.01 726.65,236.17 741.18,218.82 755.71,178.92 770.24,245.41 784.76,194.70 799.29,156.66 813.82,252.27 828.35,190.40 842.88,185.97 857.41,166.59 871.94,232.23 886.47,233.11 901.00,169.55 915.53,175.17 930.06,174.81 944.59,169.69 959.12,202.12 973.65,169.68 988.18,165.74 1002.71,197.53 1017.24,109.29 1031.76,153.95 1046.29,207.76 1060.82,144.02 1075.35,196.68 1089.88,135.82 1104.41,121.48 1118.94,185.80 1133.47,124.19 1148.00,140.70"/>
+    <polyline points="654.00,218.00 668.53,239.41 683.06,143.96 697.59,192.57 712.12,279.63 726.65,203.72 741.18,230.19 755.71,177.61 770.24,230.74 784.76,206.15 799.29,183.50 813.82,169.52 828.35,236.74 842.88,205.86 857.41,208.64 871.94,212.70 886.47,129.86 901.00,173.47 915.53,227.29 930.06,152.48 944.59,110.27 959.12,144.82 973.65,228.29 988.18,191.75 1002.71,131.24 1017.24,195.40 1031.76,154.96 1046.29,141.98 1060.82,197.00 1075.35,166.06 1089.88,270.61 1104.41,194.52 1118.94,166.79 1133.47,198.17 1148.00,99.89"/>
+  </g>
+  <polyline points="654.00,224.96 668.53,216.06 683.06,186.65 697.59,228.77 712.12,208.00 726.65,230.23 741.18,216.69 755.71,209.41 770.24,241.61 784.76,198.86 799.29,171.95 813.82,204.85 828.35,209.19 842.88,198.85 857.41,205.82 871.94,219.95 886.47,189.10 901.00,164.89 915.53,192.02 930.06,189.82 944.59,150.13 959.12,179.73 973.65,199.36 988.18,170.85 1002.71,155.97 1017.24,148.42 1031.76,168.93 1046.29,175.99 1060.82,165.30 1075.35,164.73 1089.88,194.88 1104.41,160.82 1118.94,182.65 1133.47,172.94 1148.00,122.64" fill="none" stroke="#70e3c7" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M901.0 296V134.29527915880666L929.0 102h18" fill="none" stroke="#ffae71" stroke-width="1.6" stroke-dasharray="4 5"/>
+  <path d="M901.0 164.88727915880662V134.29527915880666" stroke="#ffae71" stroke-width="2.5"/>
+  <circle cx="901.0" cy="164.88727915880662" r="5.5" fill="#70e3c7" stroke="#0b1d2b" stroke-width="2"/>
+  <circle cx="901.0" cy="134.29527915880666" r="7" fill="#ffae71" stroke="#0b1d2b" stroke-width="2.2"/>
+  <rect x="943" y="83" width="107" height="36" rx="8" fill="#ffae71"/>
+  <text x="996" y="107" font-size="20" font-family="Menlo,Consolas,monospace" font-weight="bold" text-anchor="middle" fill="#0b1d2b">+0.032</text>
+</svg>

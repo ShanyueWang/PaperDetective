@@ -1,0 +1,4 @@
+interface:
+  display_name: "PaperDetective · 论文实验审计"
+  short_description: "复算论文实验表格与曲线，核实跨论文证据、评测协议和数据来源"
+  default_prompt: "用 $paper-detective 审计这篇论文，优先复核可能改变主结论的实验结果。"
