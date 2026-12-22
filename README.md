@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/banner.svg" width="100%" alt="PaperDetective · 论文实验审计。Figure 4(b) 中 ORPO 的粗线与三条细线均值在第 16 步相差约 1.463 个百分点。">
-</p>
-
 <h1 align="center">PaperDetective · 论文实验审计</h1>
 
 <p align="center">
@@ -13,14 +9,11 @@
   <a href="#install">安装</a> ·
   <a href="#examples">四种用法</a> ·
   <a href="docs/rules.md">33 条规则</a> ·
-  <a href="#case">真实案例</a> ·
   <a href="#replay">复核证据</a> ·
   <a href="#license">MIT License</a>
 </p>
 
 ---
-
-**把基线成绩换回原论文中的数值，第一名会变吗？图中的粗线真是三条细线的平均吗？**
 
 PaperDetective 会先对齐版本、指标、单位和实验条件，再做计算。Python 提取数据、拟合、留出验证并绘制证据图。Codex 回看原页、查找公开原论文与勘误，核查可能的合理解释。每个发现都应能被另一位读者独立复查。
 
@@ -56,26 +49,10 @@ python3 install.py
 |---|---|
 | 单篇审计 | 用 `$paper-detective` 审计这篇 PDF，优先复核会改变主结论的问题。用中文写报告。 |
 | 比较论文 | 用 `$paper-detective` 比较两篇论文的表格和曲线，检查同一结果是否被用来支持不同的贡献声明。 |
-| 只检查一幅图 | 用 `$paper-detective` 只检查物理第 9 页 Figure 4(b)。验算粗线和三条细线的均值，并测试能否重建随机序列。 |
+| 只检查一幅图 | 用 `$paper-detective` 只检查我标出的图，核对曲线、误差带和图注中的统计定义是否一致。 |
 | 投稿前自查 | 用 `$paper-detective` 对照草稿、绘图代码、CSV 和原始日志，找出无法由日志复算的结果，优先检查失败运行和筛选条件。 |
 
 单篇公开论文会按线索追查直接相关的强基线、历史版本、相似工作、官方评测协议与作者澄清。检索范围、实际打开的版本和无法获取的材料逐项记录。用户指定局部范围时只审计该范围。无需自行提表或编写审计配置。
-
-<a id="case"></a>
-## 真实案例 · 从 Figure 4(b) 复算一个点
-
-封面图根据 [Agent-Reflex，arXiv v1](https://arxiv.org/pdf/2610.17953v1) 第 9 页的矢量坐标重新绘制。横轴截取 ORPO 的第 0–32 步。橙线对应原图粗线，绿色线是同色三条细线的算术均值。
-
-| 第 16 步 | 原图粗线（%） | 细线均值（%） | 绝对差 | 组合提取误差界 |
-|---|---:|---:|---:|---:|
-| ORPO | 68.632199 | 70.095216 | **1.463017** | 约 0.000425 |
-
-差值和误差界均以百分点计。两条线的差异超过提取误差。但图注没有明确说粗线代表这三条细线的均值，因此只能排除这一种读法。判断原图能否支持训练稳定性的结论，还需要逐次运行记录和绘图代码。
-
-[查看六组结果、留出验证和未能复现的部分 →](docs/regression.md)
-
-> [!IMPORTANT]
-> 能重建数据并不能单独确定数据来源。默认只用前 75% 的点选择模型和拟合参数，尾段留作验证。报告列出纯趋势、候选序列和错误种子对照。如果重建需要输入已观测的粗线，结论只覆盖**相对粗线的差值**。
 
 ## 五个模块
 
@@ -89,7 +66,7 @@ python3 install.py
 
 给出 CSV 和论文图时，Codex 会先确认原始列与图例、采样步骤和单位的对应关系。D3 逐点核算原始值、等权或加权均值，D4 比较 EWMA、滑动均值或裁剪前后的误差。缺失步骤保持缺失。
 
-例如，89 道题各做一次、二元评分、等权汇总时，75.28% 可以由 67 道正确得到，75.00% 无法按该精度打印。改成每题四次，267/356 就可以得到 75.00%。宏平均、部分得分和 Pass@K 需要另外核对协议。
+检查随机序列时，默认用前 75% 的观测选择模型并拟合参数，保留最后 25% 验证。报告会给出纯趋势和错误种子的对照结果。仅凭数值匹配无法确定数据来源。
 
 <a id="replay"></a>
 ## 复核证据
@@ -113,7 +90,7 @@ audit_results/<paper_id>/<run_id>/
 <details>
 <summary><b>命令行复算 · 从任意目录运行</b></summary>
 
-下列命令面向 macOS 和 Linux。它会直接获取上面的公开论文，限定在第 9 页 Figure 4(b)。`--audit` 生成数值初稿。外部检索、来源确认及结论复核由 Codex 结合上下文完成。
+在 macOS 或 Linux 中运行以下命令，按提示输入 arXiv 或 OpenReview 论文链接。`--audit` 生成数值初稿。外部检索、来源确认及结论复核由 Codex 结合上下文完成。
 
 ```bash
 PD_HOME="${CODEX_HOME:-$HOME/.codex}"
@@ -121,12 +98,13 @@ PD_SKILL="$PD_HOME/skills/paper-detective"
 PD_PYTHON="$PD_HOME/venvs/paper-detective/bin/python"
 ENTRY="$PD_SKILL/scripts/extract_pdf.py"
 
-"$PD_PYTHON" "$ENTRY" https://arxiv.org/pdf/2610.17953v1 \
-  --pages 9 --figure '4(b)' --audit --render --language zh \
-  --out-dir audit_results/figure4b/first
+printf '论文链接 > '
+IFS= read -r PAPER_URL
+"$PD_PYTHON" "$ENTRY" "$PAPER_URL" --audit --render --language zh \
+  --out-dir "audit_results/$(date +%Y%m%d-%H%M%S)/first"
 ```
 
-可以换用其他 arXiv 或 OpenReview 论文链接。检查整篇论文时去掉 `--pages` 和 `--figure`。遇到访问挑战或限流时，会保留受限原因。审计私有稿件时，使用本地路径和 `--offline`，并在每次复跑时指定新的空目录。
+默认检查全文与附录。若只核查特定图表，可用 `--pages` 和 `--figure` 指定物理页码和图号。遇到访问验证或限流时，报告会记录受限原因。审计私有稿件时，使用本地路径并加上 `--offline`。
 
 | 入口 | 输入 → 输出 |
 |---|---|
@@ -157,12 +135,11 @@ ruff format --check paper-detective tests install.py
 ```
 
 - [规则覆盖表](docs/rules.md)逐项说明输入、执行者、证据落点、无法验证条件和正反例。[语义场景](tests/scenarios.md)保留原始片段与判定标准。
-- [公开论文回归](docs/regression.md)区分首次发现、针对性补充验证、已知假设检验和未复现部分，案例专用参数只出现在测试目录中的[回归程序](tests/verify_case.py)，不会随 Skill 安装。
 - **误报控制**采用独立表格行、相同趋势的独立曲线、不同打印精度、已披露模拟、共有引用、配对实验及材料缺失等对照。合成对照无法估计真实论文的总体误报率。
 - **语义边界**包括 C1–C4、C6 的贡献与时间线，E2–E6 的协议和声明，以及 D1–D5 的实际执行与数据来源。其余规则也需要核对图例、单位、舍入、权重和是否重跑。坐标未标定时只给出图形空间的证据。视频仅比较原始文件字节。
 - **材料安全**方面，默认只对外部代码做静态分析。不要执行下载的脚本、宏或反序列化文件。不要将未公开原文用于联网搜索。完整页面、日志、报告和缓存默认留在本地。报告只说明证据所支持的关系与影响，不推断动机。
 
-<p align="center"><a href="paper-detective/SKILL.md">Skill 入口</a> · <a href="paper-detective/assets/report_template.md">报告模板</a> · <a href="docs/regression.md">回归记录</a></p>
+<p align="center"><a href="paper-detective/SKILL.md">Skill 入口</a> · <a href="paper-detective/assets/report_template.md">报告模板</a></p>
 
 <a id="license"></a>
 ## 许可协议
