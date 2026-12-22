@@ -172,7 +172,7 @@ def test_conditional_uncalibrated_and_too_few_objects(tmp_path):
 
 
 def test_seven_cli_outputs_from_clean_dir(tmp_path):
-    from generate import generate
+    from materials import generate
 
     materials = tmp_path / "materials"
     generate(materials)
@@ -247,3 +247,19 @@ def test_split_ids_across_file_formats(tmp_path):
     data = extract_pdf.extract(opts, tmp_path)
     assert "private-123" not in json.dumps(data["splits"])
     assert _records.check(data)["observations"][0]["evidence"]["intersection_count"] == 1
+
+
+def test_no_numerical_clearance_from_prose(tmp_path):
+    d = dict(
+        status=CLEAR,
+        rule_ids=["F1"],
+        source_refs=["Paper p.1 Figure 1"],
+        location="Figure 1",
+        description="No issue",
+        method="Visual inspection",
+        evidence="Looks smooth",
+        alternatives="Possibly measured",
+        impact="No impact",
+    )
+    res, ids = _report.reviewed(tmp_path, {"decisions": [d]}, {})
+    assert res["issues"] and not ids and not res["observations"]

@@ -194,3 +194,30 @@ def test_roles_and_ablation():
         t["rows"][0].update(role="public", source="Reference paper Table 8")
     assert findings(data, "C1")[0]["status"] == "No anomaly found"
     assert not findings(data, "C3")
+
+
+def test_scoped_task_ranks():
+    from _core import CANDIDATE, CLEAR, UNKNOWN
+
+    t = table(
+        "t",
+        {"a": ["3.0", "5.0", "1.0", "8.0"], "b": ["2.0", "3.0", "2.5", "5.0"]},
+        ("X ↑", "Y", "Mean", "Total"),
+    )
+    claim = {"kind": "all_best", "ref": "p.1", "row": "a", "table": "t"}
+    data = {"tables": [t], "claims": [claim]}
+    obs = findings(data, "E4")[0]
+    assert set(obs["evidence"]) == {"x", "y"} and obs["status"] == CLEAR
+    assert [r["status"] for r in findings(data, "T1")] == [CANDIDATE, CLEAR, CLEAR, CLEAR]
+    data["claims"] = [dict(claim, kind="best", column="Mean")]
+    assert findings(data, "E4")[0]["status"] == CANDIDATE
+    t["rows"][1]["cells"][1] = "5.0"
+    data["claims"] = [
+        claim,
+        dict(claim, strict=True),
+        dict(claim, strict=True, columns=["X ↑"]),
+        dict(claim, columns=[]),
+    ]
+    assert [r["status"] for r in findings(data, "E4")] == [CLEAR, CANDIDATE, CLEAR, UNKNOWN]
+    t["rows"].pop()
+    assert findings(data, "E4")[0]["status"] == UNKNOWN

@@ -455,6 +455,15 @@ def check(data, out, tolerance=0.0, min_points=12, max_pairs=3000, plot=True, ma
         ):
             status = CLEAR
             labels["same_work"] = True
+        if (
+            not cross
+            and not labels["disclosed"]
+            and any(s.get("paper_role") == "support" for s in (a, b))
+        ):
+            status = UNKNOWN
+            labels["limitation"] = (
+                "Supporting data may be the source of the plotted points. Align provenance and compare levels via D3."
+            )
         if a.get("geometry_only") or b.get("geometry_only"):
             status = UNKNOWN
             labels["limitation"] = (

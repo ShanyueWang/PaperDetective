@@ -1,6 +1,6 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["paper-detective/scripts", "examples"]
+pythonpath = ["paper-detective/scripts", "tests"]
 addopts = "-ra"
 
 [tool.ruff]

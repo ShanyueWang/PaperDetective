@@ -166,7 +166,7 @@ def verify(run, out):
         "all_within_bounds": bool(np.all(abs(observed - pred) <= radius[:, :, None])),
         "min_error_bound": float(radius.min()),
         "groups": positions,
-        "command": "python examples/verify_case.py RUN --out-dir EMPTY_DIR",
+        "command": "python tests/verify_case.py RUN --out-dir EMPTY_DIR",
         "figures": ["overlay.png", "residuals.png"],
     }
     (out / "verification.json").write_text(

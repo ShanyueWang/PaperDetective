@@ -17,7 +17,7 @@ import pymupdf
 import pytest
 from _core import CANDIDATE, CLEAR, RULES, STATES, UNKNOWN, VERIFIED
 from _report import reviewed
-from demo import demo
+from materials import reviewed_fixture
 from PIL import Image, ImageDraw
 from reportlab.pdfgen.canvas import Canvas
 
@@ -48,7 +48,7 @@ def read(f):
 @pytest.fixture(scope="module")
 def example(tmp_path_factory):
     out = tmp_path_factory.mktemp("local inputs and reports")
-    report = demo(out, SKILL)
+    report = reviewed_fixture(out, SKILL)
     return out / "materials", report
 
 
@@ -354,3 +354,61 @@ def test_review_context_rollback_and_localization(example, tmp_path):
     md = (out / "report.md").read_text()
     assert "异常位置" in md and "验证证据" in md and "缺少代码、日志" in md
     assert "Synthetic pre-submission audit" not in md
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+def test_source_records_to_pdf(example, tmp_path, scoped):
+    materials, report = example
+    first = read(report / "extracted/curves.json")["series"]
+    target = next(s for s in first if s.get("label") == "Mean")
+    args = extract_pdf.arguments().parse_args(
+        [str(materials / "measurements.csv"), "--out-dir", str(tmp_path)]
+    )
+    raw = extract_pdf.extract(args, tmp_path)
+    trials = [s["id"] for s in raw["series"] if s["label"].startswith("trial-")]
+    assert len(trials) == 3
+    config = {
+        "experiments": [
+            {
+                "ref": "Synthetic p.2 Fig.1 caption",
+                "trajectory": {"target": target["id"], "members": trials, "aggregation": "mean"},
+            }
+        ]
+    }
+    file = tmp_path / "alignment.json"
+    file.write_text(json.dumps(config))
+    out = tmp_path / "source-check"
+    run(
+        [
+            sys.executable,
+            str(SCRIPTS / "extract_pdf.py"),
+            str(materials / "paper.pdf"),
+            str(materials / "measurements.csv"),
+            *(["--pages", "2", "--figure", "1"] if scoped else []),
+            "--review",
+            str(file),
+            "--offline",
+            "--audit",
+            "--out-dir",
+            str(out),
+        ],
+        tmp_path,
+    )
+    results = read(out / "evidence/records.json")
+    assert not results["issues"]
+    match = next(v for v in results["observations"] if "D3" in v["rule_ids"])
+    assert match["status"] == CANDIDATE
+    ev = match["evidence"]
+    assert len(ev["differences"]) == 101 and ev["sample"][1]["record_ordinal"] == 48
+    largest = ev["comparisons"][0]
+    assert largest["max_at"] == 47 and largest["max_abs"] == pytest.approx(0.032, abs=largest["bound"])
+    assert (out / largest["plot"]).is_file()
+    comps = read(out / "evidence/curve_checks.json")["observations"]
+    assert not [o for o in comps if "F3" in o["rule_ids"] and o["status"] == CANDIDATE]
+    rules = read(out / "coverage.json")["rules"]
+    assert rules["C2"]["status"] == UNKNOWN
+    assert rules["D3"]["status"] == CANDIDATE
+    if scoped:
+        geometry = read(out / "extracted/curves.json")
+        assert len(geometry["series"]) == 4 and len(geometry["record_inputs"]) == 3
+        assert rules["T1"]["status"] == UNKNOWN

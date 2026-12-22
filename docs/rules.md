@@ -31,13 +31,13 @@
 | E1 | N、G、二元等权及原字符串 | 表格 + Codex | tables · 可行整数或邻近分数 | 宏平均、Pass@K、部分得分 | `test_protocol` |
 | E2 | 官方任务清单和论文子集 | 记录 + Codex 联网 | records、review · 版本、过滤及分母 | 无官方记录或子集未确认 | `test_official_and_conditions`、场景 E |
 | E3 | 声明及对应运行 | 记录 + Codex | records · 运行、种子和样本计数 | 缺运行映射或统计单位 | `test_omitted_and_best_and_failure`、场景 E |
-| E4 | 可检验原话及支撑证据 | 表格 + Codex | tables、review · 反例与独立支持 | 表述范围不明 | `test_claim_and_same_conditions`、场景 F |
-| E5 | 同数据集划分 ID 或选择记录 | 记录 + Codex | records · 交集摘要和反馈路径 | 无可靠 ID、选型证据 | `test_split_intersection`、场景 G |
+| E4 | 可检验原话及支撑证据 | 表格 + Codex | tables、review · 反例与独立支持 | 表述范围不明 | `test_claim_and_same_conditions`、`test_scoped_task_ranks`、场景 F |
+| E5 | 同数据集划分 ID 或选择记录 | 记录 + Codex | records · 交集摘要和反馈路径 | 无可靠 ID、选型证据 | `test_split_intersection`、`test_split_versions_remain_distinct`、`test_versioned_logs_and_incomplete_feedback`、场景 G |
 | E6 | 各方法运行配置 | 记录 + Codex | records · 逐项设置差异 | 缺版本、预算或评分器 | `test_official_and_conditions`、场景 G |
 | D1 | 代码、执行来源及实测声称 | 静态数据流 + Codex | records · 随机源到输出的路径与分支 | 无法确认分支执行 | `test_data_flow`、场景 H |
 | D2 | 字面量、绘图调用和日志 | 静态数据流 + Codex | records · 数值及可追溯记录 | 手工值缺来源 | `test_manual_and_filtered`、场景 H |
-| D3 | 记录、报告值与聚合规则 | 记录 + Codex | records · 复算、误差及样本位置 | 日志不全或失败计分未知 | `test_omitted_and_best_and_failure` |
-| D4 | 变换前后或入选清单 | 记录 + Codex | records · 处理步骤及处理前后结果 | 仅可见静态分支 | `test_manual_and_filtered`、`test_omitted_and_best_and_failure` |
+| D3 | 记录、报告值与聚合规则 | 记录 + Codex | records · 复算、误差及样本位置 | 日志不全或失败计分未知 | `test_omitted_and_best_and_failure`、`test_source_records_to_pdf`、`test_long_logs_and_source_lines`、`test_trajectory_reproduction_and_disclosed_transforms` |
+| D4 | 变换前后或入选清单 | 记录 + Codex | records · 处理步骤及处理前后结果 | 仅可见静态分支 | `test_manual_and_filtered`、`test_omitted_and_best_and_failure`、`test_source_records_to_pdf`、`test_long_logs_and_source_lines`、`test_trajectory_reproduction_and_disclosed_transforms` |
 | D5 | 可见运行与报告子集 | 记录 + Codex | records · 漏报、失败及 best-of-N | 缺全体记录或筛选规则 | `test_omitted_and_best_and_failure`、场景 H |
 
 故障验收见 `test_network_and_corrupt`、`test_urls_and_challenge`、`test_bitmap_and_missing_ocr`、`test_geometry_only_scope_and_existing_files`。完整数字复算和可移植命令由 `test_report_and_replay` 检查。

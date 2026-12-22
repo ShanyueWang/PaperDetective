@@ -200,7 +200,7 @@ ZH_OBSERVATIONS = {
     "E5": "存在样本交集或测试反馈选型线索。",
     "E6": "比较方法的实验设置存在差异。",
     "D1": "发现从随机数到作图输出的静态路径。仍需核实运行时分支。",
-    "D3": "日志汇总结果与报告值不符。",
+    "D3": "原始记录复算结果与报告数值或曲线不符。",
     "D4": "报告子集与可见运行清单有差异。",
     "D5": "需核查运行筛选及披露情况。",
 }
@@ -305,6 +305,9 @@ def apply_series(series, review):
                     "unit",
                     "work_id",
                     "split",
+                    "dataset",
+                    "version",
+                    "metric",
                     "source",
                     "checkpoint",
                     "paired_source",
@@ -358,6 +361,16 @@ def reviewed(out, review, stages):
                 raise ValueError("An unrelated decision cannot dismiss evidence from another rule")
             if any(not set(prior[k][1]["rule_ids"]) <= set(d["rule_ids"]) for k in links):
                 raise ValueError("Include all associated rule IDs when merging evidence")
+            if d["status"] != UNKNOWN and any(
+                (rule.startswith(("T", "F")) or rule in ("E1", "C5", "D3"))
+                and not any(
+                    rule in prior[key][1]["rule_ids"] and prior[key][1]["status"] != UNKNOWN
+                    for key in links
+                )
+                for rule in d["rule_ids"]
+                if isinstance(rule, str)
+            ):
+                raise ValueError("Numerical conclusions need executed evidence for each linked rule")
             if d["status"] == VERIFIED and (
                 not links
                 or not d.get("verified_preconditions")
@@ -450,7 +463,9 @@ def screen_counts(stages):
 
 
 def mark_scope(rule, data, scope):
-    if (scope.get("figure") or scope.get("bbox")) and not (rule.startswith("F") or rule == "C2"):
+    if (scope.get("figure") or scope.get("bbox")) and not (
+        rule.startswith("F") or rule == "C2" or (rule in ("D3", "D4") and data.get("scoped_records"))
+    ):
         return "Outside the requested figure scope."
     if rule.startswith("C"):
         works = {
@@ -747,6 +762,20 @@ def assemble(stages, data, geometry, review, decided, replay, zh=False):
                 fields["description"] = (
                     ("图例含义尚未确认。" + fields["description"]) if zh else fields["description"]
                 )
+            if rid in ("D3", "D4") and "comparisons" in ev:
+                transform = json.dumps(ev["transform"], ensure_ascii=False, sort_keys=True)
+                aggregate = ev["aggregation"]
+                fields["method"] = (
+                    f"对齐原始观测步骤，按 {aggregate} 汇总并应用 {transform}，比较处理前后的逐点误差。不插值。"
+                    if zh
+                    else f"Align observed steps without interpolation. Apply {aggregate} and {transform}, then compare pointwise errors before and after processing."
+                )
+                if rid == "D4":
+                    fields["description"] = (
+                        "经指定处理后才能在误差内复算图中数值。需核实处理方式是否披露。"
+                        if zh
+                        else "The specified processing brings the series within the error bound. Check whether it was disclosed."
+                    )
             if rid == "T6" and ev.get("changed_winners"):
                 keys = ", ".join(ev["changed_winners"])
                 fields["impact"] = (
@@ -1041,7 +1070,24 @@ def audit(a, extract, argv):
 
     geometry = geometry_fn(data, a.figure, a.bbox)
     try:
-        apply_series(geometry["series"], review)
+        if a.figure or a.bbox:
+            # Only admit explicitly linked source records for a target actually in this panel.
+            targets = {s["id"] for s in geometry["series"] if s.get("method") != "source"}
+            linked = [
+                exp
+                for exp in review.get("experiments", [])
+                if exp.get("trajectory", {}).get("target") in targets
+            ]
+            if linked:
+                ids = {k for exp in linked for k in exp["trajectory"]["members"]}
+                selected = {s["id"] for s in geometry["series"]}
+                geometry["record_inputs"] = [
+                    s
+                    for s in data["series"]
+                    if s.get("method") == "source" and s["id"] in ids - selected
+                ]
+                data["scoped_records"] = linked
+        apply_series(geometry["series"] + geometry.get("record_inputs", []), review)
     except (AttributeError, KeyError, ValueError, TypeError) as exc:
         review = {}
         data = original
@@ -1073,6 +1119,13 @@ def audit(a, extract, argv):
         ):
             combined[key] = []
         combined["claims"] = [c for c in combined["claims"] if "series" in c]
+    records = combined
+    if data.get("scoped_records"):
+        records = {
+            **combined,
+            "series": combined["series"] + geometry["record_inputs"],
+            "experiments": data["scoped_records"],
+        }
     stages = {}
     for name, fn in [
         ("tables", lambda: check_tables.check(combined)),
@@ -1080,7 +1133,7 @@ def audit(a, extract, argv):
         ("rng", lambda: check_rng.check(combined, out)),
         ("images", lambda: check_images.check(combined)),
         ("similarity", lambda: check_similarity.check(combined)),
-        ("records", lambda: _records.check(combined)),
+        ("records", lambda: _records.check(records, out)),
     ]:
         stages[name] = stage(out, name, fn)
     assessed, resolved = reviewed(out, review, stages)

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" width="100%" alt="PaperDetective · 论文实验审计。在合成示例的第 47 步，图中粗线高于三次运行的实际均值 0.032。">
+  <img src="docs/banner.svg" width="100%" alt="PaperDetective · 论文实验审计。Figure 4(b) 中 ORPO 的粗线与三条细线均值在第 16 步相差约 1.463 个百分点。">
 </p>
 
 <h1 align="center">PaperDetective · 论文实验审计</h1>
@@ -12,16 +12,15 @@
 <p align="center">
   <a href="#install">安装</a> ·
   <a href="#examples">四种用法</a> ·
-  <a href="#demo">离线示例</a> ·
   <a href="docs/rules.md">33 条规则</a> ·
-  <a href="docs/regression.md">真实案例</a> ·
-  <a href="#replay">复核证据</a>
+  <a href="#case">真实案例</a> ·
+  <a href="#replay">复核证据</a> ·
+  <a href="#license">MIT License</a>
 </p>
 
 ---
 
-**如果把 Baseline 的一格数字换回原文，第一名还一样吗？**<br>
-**一张图里，粗线真是三条细线的平均吗？**
+**把基线成绩换回原论文中的数值，第一名会变吗？图中的粗线真是三条细线的平均吗？**
 
 PaperDetective 会先对齐版本、指标、单位和实验条件，再做计算。Python 提取数据、拟合、留出验证并绘制证据图。Codex 回看原页、查找公开原论文与勘误，核查可能的合理解释。每个发现都应能被另一位读者独立复查。
 
@@ -62,29 +61,21 @@ python3 install.py
 
 单篇公开论文会按线索追查直接相关的强基线、历史版本、相似工作、官方评测协议与作者澄清。检索范围、实际打开的版本和无法获取的材料逐项记录。用户指定局部范围时只审计该范围。无需自行提表或编写审计配置。
 
-<a id="demo"></a>
-## 离线示例
+<a id="case"></a>
+## 真实案例 · 从 Figure 4(b) 复算一个点
 
-封面图来自[合成材料生成器](examples/generate.py)，展示第 30 至 64 步的原始值。橙色点是图中报告值，绿色线是三条细线的逐步算术均值。示例先生成两份 PDF，再由审计程序从 PDF 重新提取数值。
+封面图根据 [Agent-Reflex，arXiv v1](https://arxiv.org/pdf/2610.17953v1) 第 9 页的矢量坐标重新绘制。横轴截取 ORPO 的第 0–32 步。橙线对应原图粗线，绿色线是同色三条细线的算术均值。
 
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python examples/demo.py --out-dir audit_results/demo
-```
+| 第 16 步 | 原图粗线（%） | 细线均值（%） | 绝对差 | 组合提取误差界 |
+|---|---:|---:|---:|---:|
+| ORPO | 68.632199 | 70.095216 | **1.463017** | 约 0.000425 |
 
-依赖就绪后，示例和测试均可断网运行。打开 `audit_results/demo/reviewed/report.md`，对照 `screen/` 的初筛结果和 `materials/` 的原始材料。复跑时请选新的空目录。
+差值和误差界均以百分点计。两条线的差异超过提取误差。但图注没有明确说粗线代表这三条细线的均值，因此只能排除这一种读法。判断原图能否支持训练稳定性的结论，还需要逐次运行记录和绘图代码。
 
-| 证据 | 实际复算 | 解读 |
-|---|---|---|
-| **T1** · Table 1 | 五项等权均值为 **49.3**，表中为 **55.1**。差值 5.8，舍入界 0.1 | 已验证异常。均值声明需要修正 |
-| **F5** · Figure 1 | 第 47 步约 **0.469147**，复算约 **0.437147**。差值 0.032，大于提取误差 | 已验证异常。图注明确说明了均值定义 |
-| **T6** · Baseline | 五列中四列相同。D 列由 85.6 变成 83.6，恢复后排名超过 84.5 | 可疑现象。仍要核实是否重跑或变更协议 |
-| **F1–F2** · 模拟对照 | 能重建三条细线的随机流 | 未发现异常。材料明确说明采用模拟数据 |
+[查看六组结果、留出验证和未能复现的部分 →](docs/regression.md)
 
 > [!IMPORTANT]
-> 统计匹配不能单独确定数据来源。默认用前 75% 的点选模型和拟合参数，尾段只用于验证。报告同时给出纯趋势、候选序列和三个错误种子对照。若必须使用已观测粗线，结论只覆盖**相对粗线的差值**。
+> 能重建数据并不能单独确定数据来源。默认只用前 75% 的点选择模型和拟合参数，尾段留作验证。报告列出纯趋势、候选序列和错误种子对照。如果重建需要输入已观测的粗线，结论只覆盖**相对粗线的差值**。
 
 ## 五个模块
 
@@ -94,7 +85,9 @@ python examples/demo.py --out-dir audit_results/demo
 | **F1–F9** 图形 | 原始路径、坐标标定、分组、均值和误差带、随机流、残差、点集、媒体分层比对 | [实验图取证](paper-detective/references/figure_forensics.md) |
 | **C1–C6** 跨论文 | 结果归属、方法改名、消融归因、连续词段、TF-IDF、双向引用和时间线 | [跨论文取证](paper-detective/references/cross_paper.md) |
 | **E1–E6** 实验一致性 | 可达整数、分母、重复单位、声明反例、划分交集和预算差异 | [评测协议](paper-detective/references/experiment_consistency.md) |
-| **D1–D5** 数据溯源 | 代码路径、手工数组来源、日志复算、筛选效果和遗漏运行 | [数据来源](paper-detective/references/data_provenance.md) |
+| **D1–D5** 数据溯源 | 代码路径、手工数组来源、日志复算、CSV 与图形的逐点比对、筛选效果和遗漏运行 | [数据来源](paper-detective/references/data_provenance.md) |
+
+给出 CSV 和论文图时，Codex 会先确认原始列与图例、采样步骤和单位的对应关系。D3 逐点核算原始值、等权或加权均值，D4 比较 EWMA、滑动均值或裁剪前后的误差。缺失步骤保持缺失。
 
 例如，89 道题各做一次、二元评分、等权汇总时，75.28% 可以由 67 道正确得到，75.00% 无法按该精度打印。改成每题四次，267/356 就可以得到 75.00%。宏平均、部分得分和 Pass@K 需要另外核对协议。
 
@@ -104,7 +97,7 @@ python examples/demo.py --out-dir audit_results/demo
 ```text
 audit_results/<paper_id>/<run_id>/
 ├── report.md             读者报告与逐项复现命令
-├── findings.json         稳定 ID、来源定位、六项发现和相对证据路径
+├── findings.json         稳定 ID、来源定位、每条发现的六项内容和证据路径
 ├── coverage.json         33 条规则、检查计数、未覆盖对象与原因
 ├── manifest.json         来源、版本、SHA-256、软件环境与参数
 ├── extracted/            页面和单元格索引、曲线、声明与结果的对应关系
@@ -120,7 +113,7 @@ audit_results/<paper_id>/<run_id>/
 <details>
 <summary><b>命令行复算 · 从任意目录运行</b></summary>
 
-下列命令面向 macOS 和 Linux。把文件名换成自己的材料。`--audit` 生成数值初稿。外部检索、来源确认及结论复核由 Codex 结合上下文完成。
+下列命令面向 macOS 和 Linux。它会直接获取上面的公开论文，限定在第 9 页 Figure 4(b)。`--audit` 生成数值初稿。外部检索、来源确认及结论复核由 Codex 结合上下文完成。
 
 ```bash
 PD_HOME="${CODEX_HOME:-$HOME/.codex}"
@@ -128,20 +121,12 @@ PD_SKILL="$PD_HOME/skills/paper-detective"
 PD_PYTHON="$PD_HOME/venvs/paper-detective/bin/python"
 ENTRY="$PD_SKILL/scripts/extract_pdf.py"
 
-"$PD_PYTHON" "$ENTRY" paper.pdf --offline --audit --render \
-  --language zh --out-dir audit_results/paper/first
-
-"$PD_PYTHON" "$ENTRY" current.pdf original.pdf --offline --audit \
-  --out-dir audit_results/pair/first
-
-"$PD_PYTHON" "$ENTRY" paper.pdf --pages 9 --figure '4(b)' --offline \
-  --audit --render --out-dir audit_results/paper/panel
-
-"$PD_PYTHON" "$ENTRY" draft.pdf plot.py log.jsonl data.csv --offline \
-  --audit --out-dir audit_results/draft/precheck
+"$PD_PYTHON" "$ENTRY" https://arxiv.org/pdf/2610.17953v1 \
+  --pages 9 --figure '4(b)' --audit --render --language zh \
+  --out-dir audit_results/figure4b/first
 ```
 
-对于公开材料，可用 HTTPS 的 arXiv 或 OpenReview 论文链接替换 PDF 路径并移除 `--offline`。遇到访问挑战或限流时，检查会记录受限原因，可用有权读取的本地版本继续。不能把版本替换当作同一份证据。
+可以换用其他 arXiv 或 OpenReview 论文链接。检查整篇论文时去掉 `--pages` 和 `--figure`。遇到访问挑战或限流时，会保留受限原因。审计私有稿件时，使用本地路径和 `--offline`，并在每次复跑时指定新的空目录。
 
 | 入口 | 输入 → 输出 |
 |---|---|
@@ -157,20 +142,58 @@ ENTRY="$PD_SKILL/scripts/extract_pdf.py"
 
 </details>
 
+<a id="development"></a>
 ## 验收与边界
 
-在上面的开发环境里运行以下命令。
+在仓库根目录创建独立的开发环境。日常审计只需要上面的安装步骤。
 
 ```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
-ruff check paper-detective examples tests install.py
-ruff format --check paper-detective examples tests install.py
+ruff check paper-detective tests install.py
+ruff format --check paper-detective tests install.py
 ```
 
 - [规则覆盖表](docs/rules.md)逐项说明输入、执行者、证据落点、无法验证条件和正反例。[语义场景](tests/scenarios.md)保留原始片段与判定标准。
-- [公开论文回归](docs/regression.md)区分首次发现、针对性补充验证、已知假设检验和未复现部分，公开参数只出现在示例层。
+- [公开论文回归](docs/regression.md)区分首次发现、针对性补充验证、已知假设检验和未复现部分，案例专用参数只出现在测试目录中的[回归程序](tests/verify_case.py)，不会随 Skill 安装。
 - **误报控制**采用独立表格行、相同趋势的独立曲线、不同打印精度、已披露模拟、共有引用、配对实验及材料缺失等对照。合成对照无法估计真实论文的总体误报率。
 - **语义边界**包括 C1–C4、C6 的贡献与时间线，E2–E6 的协议和声明，以及 D1–D5 的实际执行与数据来源。其余规则也需要核对图例、单位、舍入、权重和是否重跑。坐标未标定时只给出图形空间的证据。视频仅比较原始文件字节。
-- **材料安全**。默认静态分析外部代码。不要执行下载的脚本、宏或反序列化文件。不要将未公开原文用于联网搜索。完整页面、日志、报告和缓存默认留在本地。报告只说明证据所支持的关系与影响，不推断动机。
+- **材料安全**方面，默认只对外部代码做静态分析。不要执行下载的脚本、宏或反序列化文件。不要将未公开原文用于联网搜索。完整页面、日志、报告和缓存默认留在本地。报告只说明证据所支持的关系与影响，不推断动机。
 
-<p align="center"><a href="paper-detective/SKILL.md">Skill 入口</a> · <a href="paper-detective/assets/report_template.md">报告模板</a> · <a href="examples/demo.py">可运行示例</a></p>
+<p align="center"><a href="paper-detective/SKILL.md">Skill 入口</a> · <a href="paper-detective/assets/report_template.md">报告模板</a> · <a href="docs/regression.md">回归记录</a></p>
+
+<a id="license"></a>
+## 许可协议
+
+本项目的原创代码与文档采用 [MIT License](LICENSE)。第三方依赖、论文和数据沿用各自的许可条款。
+
+<details>
+<summary>MIT License · Copyright © 2026 ShanyueWang</summary>
+
+```text
+MIT License
+
+Copyright (c) 2026 ShanyueWang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>

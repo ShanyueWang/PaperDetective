@@ -1,12 +1,12 @@
 # 公开论文回归 · 从 PDF 矢量到留出误差
 
-[返回项目首页](../README.md) · [图形取证方法](../paper-detective/references/figure_forensics.md) · [验证程序](../examples/verify_case.py)
+[返回项目首页](../README.md) · [图形取证方法](../paper-detective/references/figure_forensics.md) · [验证程序](../tests/verify_case.py)
 
 本回归只讨论 [Agent-Reflex 的 arXiv v1](https://arxiv.org/pdf/2610.17953v1) 物理第 9 页 Figure 4(b) 中可以复算的关系。实验材料、原图、输出报告与下载缓存均不随仓库分发。以下结果不能用来推断动机，也不能概括整篇论文。
 
 ## 如何复跑
 
-在[开发环境](../README.md#demo)下准备合法取得的本地 PDF。对照 [arXiv 版本记录](https://arxiv.org/abs/2610.17953) 和 PDF 首页标记。此次于 2026-12-22 取得 27 页的 v1，带版本链接与当时无版本链接返回的 PDF 字节相同。版本页另有 v2 撤回记录。OpenReview 返回 HTTP 403，未核实投稿版。
+在[开发环境](../README.md#development)下准备合法取得的本地 PDF。对照 [arXiv 版本记录](https://arxiv.org/abs/2610.17953) 和 PDF 首页标记。此次于 2026-12-22 取得 27 页的 v1，带版本链接与当时无版本链接返回的 PDF 字节相同。版本页另有 v2 撤回记录。OpenReview 返回 HTTP 403，未核实投稿版。
 
 ```text
 2610.17953v1.pdf
@@ -22,7 +22,7 @@ python paper-detective/scripts/extract_pdf.py "$PDF" \
   --audit --offline --pages 9 --figure '4(b)' --out-dir "$RUN/screen"
 
 # 完成并保存初筛后，单独验证公开模型
-python examples/verify_case.py "$RUN/screen" --out-dir "$RUN/known"
+python tests/verify_case.py "$RUN/screen" --out-dir "$RUN/known"
 ```
 
 若哈希、标记、图号、分组或点数不同，先检查版本、图例和坐标。专用程序会拒绝不符合该图结构的输入。不要补点、删线或移用本页的结论。此次复算使用 Python 3.11.15、PyMuPDF 1.28.2、NumPy 2.4.6、SciPy 1.17.1 和 Matplotlib 3.11.2。

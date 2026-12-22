@@ -179,3 +179,134 @@ def test_citations(ab, ba, time, overlap, expected):
     assert obj["status"] == expected
     assert obj["evidence"]["verified_directions"] == [ab, ba]
     assert obj["evidence"]["public_before_other_submission"] == ([True, False] if time else [None, None])
+
+
+def test_trajectory_reproduction_and_disclosed_transforms(tmp_path):
+    import numpy as np
+    import scipy.signal
+
+    raw = np.array([0.43, 0.49, 0.51, 0.42, 0.69, 0.55, 0.48, 0.64])
+    trial2 = raw + np.array([0.04, 0.02, 0.0, -0.03, 0.05, 0.04, 0.01, 0.02])
+    mu = (raw + trial2 * 3) / 4
+    observed = scipy.signal.lfilter([0.25], [1, -0.75], mu, zi=[0.75 * mu[0]])[0]
+
+    def source(k, y):
+        return {
+            "id": k,
+            "y": y,
+            "ref": "curves.csv",
+            "method": "source",
+            "space": "data",
+            "unit": "fraction",
+            "split": "test",
+        }
+
+    target = {
+        "id": "t",
+        "space": "data",
+        "unit": "fraction",
+        "split": "test",
+        "y": observed,
+        "error": 1e-6,
+    }
+    spec = {
+        "members": ["A", "B"],
+        "target": "t",
+        "aggregation": "weighted_mean",
+        "weights": [1, 3],
+        "transform": {"kind": "ewma", "alpha": 0.25},
+    }
+    exp = {"ref": "p.7 Figure 3", "trajectory": spec}
+    data = {"series": [source("A", raw), source("B", trial2), target], "experiments": [exp]}
+    result = check(data, tmp_path)
+    d3, d4 = result["observations"]
+    assert d3["status"] == CLEAR and d4["status"] == CANDIDATE
+    assert d3["evidence"]["after"]["max_abs"] < 1e-10
+    assert d4["evidence"]["before"]["max_abs"] > 0.05
+    assert (tmp_path / d3["evidence"]["comparisons"][0]["plot"]).is_file()
+    exp["disclosure"] = "EWMA over weighted run mean, alpha=0.25"
+    assert assess(data, "D4")[0]["status"] == CLEAR
+    target["y"] = observed[:-1]
+    assert assess(data, "D3")[0]["status"] == UNKNOWN
+    target.update(y=observed, split="dev")
+    assert assess(data, "D3")[0]["status"] == UNKNOWN
+    target.update(split="test", y=observed)
+    spec.update(transform={"kind": "trailing_mean", "window": 3})
+    target["y"] = [mu[max(0, i - 2) : i + 1].mean() for i in range(len(mu))]
+    assert assess(data, "D3")[0]["status"] == CLEAR
+    spec.update(transform={"kind": "clip", "low": 0.47, "high": 0.60})
+    target["y"] = np.clip(mu, 0.47, 0.60)
+    assert assess(data, "D3")[0]["status"] == CLEAR
+    spec.update(weights=[-1, 2])
+    assert assess(data, "D3")[0]["status"] == UNKNOWN
+
+
+def test_split_versions_remain_distinct():
+    inputs = [
+        {"dataset": "QA", "version": "2025", "split": "train", "ids": ["shared"]},
+        {"dataset": "QA", "version": "2026", "split": "test", "ids": ["shared"]},
+    ]
+    assert not assess({"splits": inputs}, "E5")
+    inputs[0]["version"] = "2026"
+    assert assess({"splits": inputs}, "E5")[0]["status"] == CANDIDATE
+
+
+@pytest.mark.parametrize("ext", ["csv", "jsonl"])
+def test_long_logs_and_source_lines(tmp_path, ext):
+    import json
+
+    from _core import bundle
+    from _records import ingest
+
+    records = [
+        {"run_id": tag, "method": "M", "dataset": "QA", "version": v, "step": j, "score": j * 2 + offset}
+        for j in range(4)
+        for tag, v, offset in [("one", "v1", 1), ("two", "v1", 5), ("one", "v2", 9)]
+    ]
+    data = bundle()
+    path = tmp_path / ("steps." + ext)
+    if ext == "csv":
+        path.write_text(
+            ",".join(records[0]) + "\n" + "".join(",".join(map(str, r.values())) + "\n" for r in records)
+        )
+    else:
+        path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    ingest(path, {"source": path.name, "id": "log"}, data)
+    assert not data["runs"] and len(data["series"]) == 3 and not data["issues"]
+    one, two, revised = data["series"]
+    assert one["id"] != revised["id"] and one["x"] == [0, 1, 2, 3]
+    target = dict(id="plot", y=[3, 5, 7.2, 9], version="v1", space="data", unit="axis units")
+    data["series"].append(target)
+    spec = dict(target="plot", members=[one["id"], two["id"]], aggregation="mean")
+    data["experiments"] = [dict(ref="Fig 2", trajectory=spec)]
+    r = assess(data, "D3")[0]
+    assert r["status"] == CANDIDATE
+    at = 8 if ext == "csv" else 7
+    rec = r["evidence"]["sample"][1]
+    assert rec["step"] == 2 and rec["record_refs"] == [f"{path.name}:{at}", f"{path.name}:{at + 1}"]
+    assert r["evidence"]["comparisons"][0]["max_abs"] == pytest.approx(0.2)
+    spec.update(members=[one["id"], revised["id"]])
+    assert assess(data, "D3")[0]["status"] == UNKNOWN
+
+
+def test_versioned_logs_and_incomplete_feedback():
+    rows = [
+        dict(method="A", version=v, run_id=i, score=score, ref=f"data:{i}")
+        for i, (v, score) in enumerate([("v1", 83), ("v2", 85)])
+    ]
+    claim = dict(method="A", ref="p.3", reported="83.0", aggregation="mean")
+    source = dict(runs=rows, experiments=[claim])
+    assert all(x["status"] == UNKNOWN for x in assess(source, "D3"))
+    claim["version"] = "v1"
+    resolved = assess(source, "D3")
+    assert len(resolved) == 1 and resolved[0]["evidence"]["target"] == 83
+    claim["test_feedback"] = dict(selection_ref="selector:3", result_ref="log:5")
+    assert assess(source, "E5")[0]["status"] == UNKNOWN
+    claim["test_feedback"]["used"] = False
+    assert assess(source, "E5")[0]["status"] == CLEAR
+    splits = [
+        dict(dataset="QA", split=s, ids=[i], ref=ref)
+        for s, i, ref in [("train", "other", "a:1"), ("train", "q17", "a:2"), ("test", "q17", "b:9")]
+    ]
+    ev = assess(dict(splits=splits), "E5")[0]
+    assert sorted(ev["source_refs"]) == ["a:2", "b:9"] and "q17" not in str(ev)

@@ -9,10 +9,23 @@ import json
 import math
 import re
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 import numpy as np
-from _core import CANDIDATE, CLEAR, UNKNOWN, finish, issue, observe, read_json, result, uid
+from _core import (
+    CANDIDATE,
+    CLEAR,
+    UNKNOWN,
+    errors,
+    finish,
+    issue,
+    observe,
+    plot_pair,
+    read_json,
+    result,
+    uid,
+)
 from check_tables import parse_cell
 
 
@@ -236,6 +249,45 @@ def trace_python(text, source):
     return traces
 
 
+RUN_FIELDS = ("experiment", "method", "dataset", "version", "split", "metric", "unit", "checkpoint")
+STEP_AXES = ("step", "epoch", "iteration", "time", "x")
+
+
+def source_series(data, source, rows, axis, field, label, context=None):
+    """Index a real measured column and retain exact record locations for spot checks."""
+    ref = source["source"]
+    try:
+        x = [float(r[axis]) for r in rows]
+        y = [float(r[field]) for r in rows]
+        if not np.isfinite(x + y).all() or not 2 <= len(x) <= 100000:
+            raise ValueError("Invalid or incomplete measurements")
+        meta = dict(context or {})
+        method = meta.pop("method", None)
+        unit = meta.pop("unit", None) or "axis units"
+        data["series"].append(
+            {
+                **meta,
+                "id": uid("series", source["id"], label)
+                if context is None
+                else uid("series", source["id"], axis, field, context),
+                "doc_id": source["id"],
+                "label": label,
+                "x": x,
+                "y": y,
+                "kind": "line",
+                "method": "source",
+                "run_method": method,
+                "space": "data",
+                "unit": unit,
+                "ref": ref,
+                "error": 0,
+                "record_refs": [r["ref"] for r in rows] if context is not None else None,
+            }
+        )
+    except (ValueError, TypeError, KeyError, OverflowError):
+        issue(data, "Incomplete numerical series. Gaps not interpolated.", f"{ref} / {label}")
+
+
 def ingest(path, source, data):
     p = Path(path)
     suffix = p.suffix.lower()
@@ -251,39 +303,19 @@ def ingest(path, source, data):
         return
     if suffix in (".csv", ".tsv"):
         with p.open(encoding="utf-8-sig", newline="") as f:
-            rows = list(
-                itertools.islice(csv.DictReader(f, delimiter="\t" if suffix == ".tsv" else ","), 100001)
-            )
+            reader = csv.DictReader(f, delimiter="\t" if suffix == ".tsv" else ",")
+            headers = reader.fieldnames or []
+            if len(set(headers)) != len(headers):
+                raise ValueError("Duplicate data headers. Align the intended columns first.")
+            rows, lines = [], []
+            for row in itertools.islice(reader, 100001):
+                rows.append(row)
+                lines.append(reader.line_num)
         if rows and not ({"score", "sample_id"} & rows[0].keys()):
             keys = list(rows[0])
-            if keys[0].casefold() in ("x", "step", "epoch", "time", "iteration"):
+            if str(keys[0]).casefold() in STEP_AXES:
                 for name in keys[1:]:
-                    try:
-                        x = [float(r[keys[0]]) for r in rows]
-                        y = [float(r[name]) for r in rows]
-                        if not np.isfinite(x + y).all():
-                            raise ValueError("Non-finite point")
-                        data["series"].append(
-                            {
-                                "id": uid("series", source["id"], name),
-                                "doc_id": source["id"],
-                                "label": name,
-                                "x": x,
-                                "y": y,
-                                "kind": "line",
-                                "method": "source",
-                                "space": "data",
-                                "unit": "axis units",
-                                "ref": ref,
-                                "error": 0,
-                            }
-                        )
-                    except (ValueError, TypeError, KeyError):
-                        issue(
-                            data,
-                            "Incomplete numerical series. Gaps not interpolated.",
-                            f"{ref} / {name}",
-                        )
+                    source_series(data, source, rows, keys[0], name, name)
                 return
     elif suffix in (".log", ".jsonl"):
         rows = []
@@ -311,33 +343,44 @@ def ingest(path, source, data):
         return
     if len(rows) > 100000:
         issue(data, "Record budget reached. Subset incomplete.", ref)
+    trajectories = defaultdict(list)
     for j, row in enumerate(rows[:100000], 2 if suffix in (".csv", ".tsv") else 1):
         if not isinstance(row, dict):
             issue(data, "Non-object record", ref)
             continue
-        where = row.get("ref", f"{ref}:{j}")
+        if suffix in (".csv", ".tsv"):
+            where = f"{ref}:{lines[j - 2]}"
+        else:
+            where = row["ref"] if suffix in (".log", ".jsonl") else f"{ref}:{j}"
         if "sample_id" in row and row.get("split"):
+            valid_id = row["sample_id"] is not None and bool(str(row["sample_id"]).strip())
+            if not valid_id:
+                issue(data, "Missing sample identifier. Excluded from split matching.", where)
             data["splits"].append(
                 {
                     "ref": where,
                     "split": row["split"],
                     "dataset": row.get("dataset"),
+                    "version": row.get("version"),
                     "ids_hashed": True,
-                    "ids": [uid("sample", str(row["sample_id"]))],
+                    "ids": [uid("sample", str(row["sample_id"]))] if valid_id else [],
                 }
             )
+        # A logged step is neither an independent trial nor a final score.
+        axis = next((k for k in ("step", "epoch", "iteration") if k in row), None)
+        if axis and "score" in row and "sample_id" not in row:
+            identity = {
+                k: row[k] for k in (*RUN_FIELDS, "run_id", "seed") if row.get(k) not in ("", None)
+            }
+            trajectories[axis, json.dumps(identity, sort_keys=True)].append({**row, "ref": where})
+            continue
         if "score" in row or "run_id" in row:
             keys = (
-                "method",
+                *RUN_FIELDS,
                 "score",
                 "run_id",
                 "seed",
                 "status",
-                "split",
-                "metric",
-                "dataset",
-                "unit",
-                "experiment",
                 "rollouts",
                 "repetitions",
                 "samples",
@@ -345,6 +388,14 @@ def ingest(path, source, data):
             data["runs"].append({**{k: row[k] for k in keys if k in row}, "ref": where})
         elif "sample_id" not in row and j < 5:
             issue(data, "Record lacks score, run_id or split identifiers. Review schema locally.", ref)
+
+    for (axis, meta), points in trajectories.items():
+        identity = json.loads(meta)
+        label = (
+            " / ".join(str(identity[k]) for k in ("method", "run_id", "metric", "seed") if k in identity)
+            or "score"
+        )
+        source_series(data, source, points, axis, "score", label, identity)
 
 
 def protocol_checks(data, res):
@@ -356,7 +407,7 @@ def protocol_checks(data, res):
             ok = exp.get("official_source") and exp.get("version") and exp.get("subset_confirmed")
             status = (
                 UNKNOWN
-                if not ok or n is None or official is None
+                if not ok or not all(re.fullmatch(r"[1-9][0-9]{0,11}", str(v)) for v in (n, official))
                 else CLEAR
                 if int(n) == int(official)
                 else CANDIDATE
@@ -411,48 +462,59 @@ def protocol_checks(data, res):
             )
         if "test_feedback" in exp:
             info = exp["test_feedback"]
-            observed = bool(info.get("selection_ref") and info.get("result_ref"))
+            observed = bool(
+                info.get("selection_ref") and info.get("result_ref") and type(info.get("used")) is bool
+            )
             observe(
                 res,
                 "E5",
                 ref,
-                (CANDIDATE if info.get("used") and not info.get("allowed") else CLEAR)
+                (CANDIDATE if info.get("used") and info.get("allowed") is not True else CLEAR)
                 if observed
                 else UNKNOWN,
                 "Selection evidence and test feedback",
                 info,
             )
     by_set = defaultdict(lambda: defaultdict(set))
-    locs = defaultdict(list)
+    locs = defaultdict(dict)
     for split in data.get("splits", []):
-        dataset = split.get("dataset") or "unspecified"
+        dataset = (split.get("dataset") or "unspecified", split.get("version"))
         name = split["split"].casefold()
-        by_set[dataset][name].update(
-            str(v)
-            if split.get("ids_hashed") and re.fullmatch(r"sample-[a-f0-9]{16}", str(v))
-            else uid("sample", str(v))
-            for v in split["ids"]
-            if v is not None and str(v).strip()
-        )
-        locs[(dataset, name)].append(split.get("ref", name))
+        ids = by_set[dataset][name]
+        locations = locs[(dataset, name)]
+        locations.setdefault(None, split.get("ref", name))
+        for v in split["ids"]:
+            if v is None or not str(v).strip():
+                continue
+            digest = (
+                str(v)
+                if split.get("ids_hashed") and re.fullmatch(r"sample-[a-f0-9]{16}", str(v))
+                else uid("sample", str(v))
+            )
+            ids.add(digest)
+            locations.setdefault(digest, split.get("ref", name))
     for dataset, groups in by_set.items():
         for a, b in itertools.combinations(sorted(groups), 2):
             both = sorted(groups[a] & groups[b])
             status = CANDIDATE if both else CLEAR
-            if not groups[a] or not groups[b] or dataset == "unspecified":
+            if not groups[a] or not groups[b] or dataset[0] == "unspecified":
                 status = UNKNOWN
             observe(
                 res,
                 "E5",
-                [locs[(dataset, a)][0], locs[(dataset, b)][0]],
+                [locs[(dataset, split)][both[0] if both else None] for split in (a, b)],
                 status,
                 "Intersection of observed sample IDs",
                 {
-                    "dataset": dataset,
+                    "dataset": dataset[0],
+                    "version": dataset[1],
                     "splits": [a, b],
                     "sizes": [len(groups[a]), len(groups[b])],
                     "intersection_count": len(both),
                     "sample_digests": both[:10],
+                    "sample_locations": {
+                        v: [locs[(dataset, split)][v] for split in (a, b)] for v in both[:10]
+                    },
                     "coverage": "provided IDs only",
                 },
             )
@@ -468,7 +530,11 @@ def protocol_checks(data, res):
 
         values = [assessed(d) for d in directions]
         known = all(type(v) is bool for v in values)
-        times = all(pair.get(k) for k in ("a_submitted", "b_submitted", "a_public", "b_public"))
+        dates = ("a_submitted", "b_submitted", "a_public", "b_public")
+        try:
+            times = all(date.fromisoformat(pair.get(k)).isoformat() == pair[k] for k in dates)
+        except (TypeError, ValueError):
+            times = False
         overlap = pair.get("overlap_refs")
         # Missing citations alone supply no evidence of misconduct.
         status = (
@@ -497,7 +563,7 @@ def protocol_checks(data, res):
 def align_runs(data, res):
     groups = defaultdict(list)
     for row in data.get("runs", []):
-        key = tuple(row.get(k) for k in ("experiment", "method", "dataset", "split", "metric", "unit"))
+        key = tuple(row.get(k) for k in RUN_FIELDS)
         groups[key].append(row)
     recomputed = []
     for key, rows in groups.items():
@@ -533,7 +599,9 @@ def align_runs(data, res):
             }
         )
         for exp in data.get("experiments", []):
-            fields = ("experiment", "method", "dataset", "split", "metric", "unit")
+            if "trajectory" in exp:
+                continue
+            fields = RUN_FIELDS
             if not exp.get("method") or any(
                 exp.get(k) is not None and exp.get(k) != v for k, v in zip(fields, key)
             ):
@@ -680,8 +748,187 @@ def align_runs(data, res):
     return recomputed
 
 
-def check(data):
+def process_curve(values, spec):
+    """Apply one documented plotting transform, without choosing parameters from the fit."""
+    kind = spec.get("kind", "none")
+    if kind == "none":
+        return values.copy()
+    if kind == "ewma":
+        alpha = float(spec["alpha"])
+        if not 0 < alpha <= 1:
+            raise ValueError("EWMA alpha must be in (0,1]")
+        transformed = values.copy()
+        for i in range(1, len(values)):
+            transformed[i] = alpha * values[i] + (1 - alpha) * transformed[i - 1]
+        return transformed
+    if kind == "trailing_mean":
+        window = spec["window"]
+        if type(window) is not int or not 1 <= window <= len(values):
+            raise ValueError("Invalid trailing window")
+        ends = np.arange(1, len(values) + 1)
+        starts = np.maximum(ends - window, 0)
+        cumulative = np.r_[0.0, np.cumsum(values)]
+        return (cumulative[ends] - cumulative[starts]) / (ends - starts)
+    if kind == "clip":
+        low, high = float(spec["low"]), float(spec["high"])
+        if not (math.isfinite(low) and math.isfinite(high) and low <= high):
+            raise ValueError("Invalid clipping bounds")
+        return np.clip(values, low, high)
+    raise ValueError("Unsupported plotting transform. Independently verify its formula.")
+
+
+def trajectory_checks(data, res, out):
+    from check_curves import grid
+
+    series = {s["id"]: s for s in data.get("series", [])}
+    for j, exp in enumerate(data.get("experiments", [])):
+        if "trajectory" not in exp:
+            continue
+        refs = [exp.get("ref", "unlocated figure")]
+        try:
+            spec = exp["trajectory"]
+            ids = spec["members"]
+            if (
+                not isinstance(ids, list)
+                or not ids
+                or len(ids) != len(set(ids))
+                or spec["target"] in ids
+            ):
+                raise ValueError("Require distinct record IDs and a separate plotted series")
+            inputs = [series[key] for key in ids]
+            target = series[spec["target"]]
+            refs.extend([*ids, target["id"]])
+            if not exp.get("ref") or not all(
+                s.get("method") == "source" and s.get("ref") for s in inputs
+            ):
+                raise ValueError(
+                    "A figure location and independently indexed source records are required"
+                )
+            if any(s.get("space") != "data" or not s.get("unit") for s in [*inputs, target]):
+                raise ValueError("Calibrate all data axes and align units first")
+            if len(series) != len(data["series"]):
+                raise ValueError("Duplicate series IDs cannot identify unique records")
+            for key in ("dataset", "split", "checkpoint", "metric", "version"):
+                if len({s[key] for s in [*inputs, target] if s.get(key) is not None}) > 1:
+                    raise ValueError("Series and records disagree on " + key)
+            x, values, radii = grid([*inputs, target])
+            omitted = {s["id"]: len(s["y"]) - len(x) for s in [*inputs, target]}
+            if any(omitted.values()):
+                observe(
+                    res,
+                    ["D3", "D4"],
+                    refs,
+                    UNKNOWN,
+                    "Incomplete alignment. Check truncation and missing steps.",
+                    {"common_points": len(x), "unmatched": omitted},
+                )
+                continue
+            mode = spec.get("aggregation", "single")
+            if mode not in ("single", "mean", "weighted_mean") or (mode == "single" and len(ids) != 1):
+                raise ValueError("Specify the aggregation across source runs")
+            weights = np.asarray(
+                spec["weights"] if mode == "weighted_mean" else np.ones(len(ids)), dtype=float
+            )
+            if (
+                weights.shape != (len(ids),)
+                or not np.all(np.isfinite(weights))
+                or min(weights) < 0
+                or weights.sum() <= 0
+                or not math.isfinite(weights.sum())
+            ):
+                raise ValueError("Invalid run weights")
+            weights = weights / weights.sum()
+            raw = weights @ values[:-1]
+            shown = values[-1]
+            transform = spec.get("transform", {"kind": "none"})
+            calculated = process_curve(raw, transform)
+            # Convex averages, first-sample EWMA and clipping cannot increase an L-infinity bound.
+            bound = float(weights @ radii[:-1] + radii[-1] + 1e-10)
+            worst = int(np.argmax(abs(shown - calculated)))
+            before = errors(shown, raw)
+            after = errors(shown, calculated)
+            comparison = {
+                "target": target["id"],
+                "max_at": x[worst],
+                "observed": shown[worst],
+                "recomputed": calculated[worst],
+                "bound": bound,
+                **after,
+            }
+            if out and j < 30:
+                comparison["plot"] = plot_pair(
+                    out,
+                    ["lineage", j, refs],
+                    x,
+                    shown,
+                    calculated,
+                    "Source records and reported trajectory",
+                    bound,
+                    target["unit"],
+                )
+            evidence = {
+                "aggregation": mode,
+                "weights": weights,
+                "transform": transform,
+                "disclosure": exp.get("disclosure"),
+                "record_sources": [
+                    {"id": s["id"], "ref": s["ref"], "label": s.get("label")} for s in inputs
+                ],
+                "before": before,
+                "after": after,
+                "comparisons": [comparison],
+                "x": x,
+                "grid": "observed coordinates, no interpolation",
+                "differences": shown - calculated,
+                "sample": [
+                    {
+                        "step": x[i],
+                        "record_ordinal": i + 1,
+                        "record_refs": [
+                            s["record_refs"][i]
+                            if s.get("record_refs")
+                            else s["ref"] + " / record " + str(i + 1)
+                            for s in inputs
+                        ],
+                        "records": values[:-1, i],
+                        "aggregate": raw[i],
+                        "processed": calculated[i],
+                        "plotted": shown[i],
+                    }
+                    for i in sorted({0, worst, len(x) - 1})
+                ],
+            }
+            observe(
+                res,
+                "D3",
+                refs,
+                CLEAR if after["max_abs"] <= bound else CANDIDATE,
+                "Recomputed plotted series from recorded observations",
+                evidence,
+            )
+            if transform.get("kind", "none") != "none":
+                status = (
+                    UNKNOWN
+                    if after["max_abs"] > bound
+                    else CLEAR
+                    if exp.get("disclosure") or before["max_abs"] <= bound
+                    else CANDIDATE
+                )
+                observe(
+                    res,
+                    "D4",
+                    refs,
+                    status,
+                    "Compare unprocessed values and the specified plotting transform",
+                    evidence,
+                )
+        except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as e:
+            observe(res, "D3", refs, UNKNOWN, "Cannot verify plotted records. " + str(e))
+
+
+def check(data, out=None):
     res = result("records", run_summaries=[])
+    trajectory_checks(data, res, out)
     try:
         protocol_checks(data, res)
     except (ValueError, KeyError, TypeError, IndexError) as exc:

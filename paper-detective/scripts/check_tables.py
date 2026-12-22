@@ -227,13 +227,15 @@ def ref(t, row):
     )
 
 
+def derived(key, col):
+    return bool(col.get("aggregate")) or key in ("mean", "average", "avg", "avg.", "total", "sum")
+
+
 def aligned(ta, a, tb, b):
     keys = list(dict.fromkeys([*ta["columns"], *tb["columns"]]))
     pairs, missing = [], []
     for k in keys:
-        if k in ("mean", "average", "avg", "avg.", "total", "sum") or any(
-            t["columns"].get(k, {}).get("aggregate") for t in (ta, tb)
-        ):
+        if any(derived(k, t["columns"].get(k, {})) for t in (ta, tb)):
             continue  # A derived column is not an independent observation.
         x, y = a["cells"].get(k), b["cells"].get(k)
         if x and y and x["unit"] == y["unit"]:
@@ -519,11 +521,11 @@ def check_table(res, t, min_cols, tol):
                             "legend_confirmed": interpreted,
                         },
                     )
-            if c.get("aggregate") or k in ("avg", "avg.", "average", "mean", "total", "sum"):
+            if derived(k, c):
                 explicit = c.get("aggregate", {})
                 keys = explicit.get(
                     "columns",
-                    [j for j in t["columns"] if j != k and not t["columns"][j].get("aggregate")],
+                    [j for j, other in t["columns"].items() if not derived(j, other)],
                 )
                 kind = explicit.get("kind", "total" if k in ("sum", "total") else "mean")
                 run_calc(
@@ -585,7 +587,23 @@ def claims(res, tables, items):
             row = next(r for r in t["rows"] if r["name"] == item["row"] or r["id"] == item["row"])
             if not comparable(item, row, {}, t):
                 raise ValueError("Claim and evidence refer to different settings")
-            keys = list(t["columns"]) if item["kind"] == "all_best" else [norm(item["column"])]
+            if item["kind"] == "all_best":
+                requested = item.get("columns")
+                if requested is not None and (
+                    not isinstance(requested, list) or not all(isinstance(k, str) for k in requested)
+                ):
+                    raise ValueError("Expected a list of claim columns")
+                keys = (
+                    [column(k)["key"] for k in requested]
+                    if requested is not None
+                    else [k for k, c in t["columns"].items() if not derived(k, c)]
+                )
+                if not keys:
+                    raise ValueError("No eligible task columns for this claim")
+            else:
+                if not isinstance(item["column"], str):
+                    raise ValueError("Expected the name of a claim column")
+                keys = [column(item["column"])["key"]]
             facts = {}
             for k in keys:
                 cell = row["cells"][k]
@@ -599,8 +617,10 @@ def claims(res, tables, items):
                     facts[k] = {"claimed": claim["raw"], "actual": cell["raw"], "consistent": ok}
                 else:
                     top = best(t, k)
-                    if not top:
-                        raise ValueError("Ranking direction unknown or units differ")
+                    if not top or not best(t, k, exclude=row["id"]):
+                        raise ValueError(
+                            "Missing comparison, unknown ranking direction or inconsistent units"
+                        )
                     ok = row["name"] in top["possible_with_rounding"]
                     if item.get("strict") and len(top["winners"]) > 1:
                         ok = False
