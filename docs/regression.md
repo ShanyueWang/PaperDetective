@@ -6,7 +6,7 @@
 
 ## 如何复跑
 
-在[开发环境](../README.md#development)下准备合法取得的本地 PDF。对照 [arXiv 版本记录](https://arxiv.org/abs/2610.17953) 和 PDF 首页标记。此次于 2026-12-22 取得 27 页的 v1，带版本链接与当时无版本链接返回的 PDF 字节相同。版本页另有 v2 撤回记录。OpenReview 返回 HTTP 403，未核实投稿版。
+先在独立 Python 环境中安装[开发依赖](../requirements-dev.txt)，再准备合法取得的本地 PDF。对照 [arXiv 版本记录](https://arxiv.org/abs/2610.17953) 和 PDF 首页标记。此次于 2026-12-22 取得 27 页的 v1，带版本链接与当时无版本链接返回的 PDF 字节相同。版本页另有 v2 撤回记录。OpenReview 返回 HTTP 403，未核实投稿版。
 
 ```text
 2610.17953v1.pdf
