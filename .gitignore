@@ -1,0 +1,12 @@
+.venv/
+.uv-cache/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+__pycache__/
+*.py[cod]
+audit_results/
+.local/
+build/
+dist/
+.env*
