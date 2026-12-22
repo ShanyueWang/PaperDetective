@@ -1,8 +1,8 @@
 <h1 align="center">🔎 PaperDetective</h1>
 
 <p align="center">
-  <strong>A Codex skill for checking whether a paper’s experiments support its claims.</strong><br>
-  Give Codex a PDF, an arXiv link, or an OpenReview link. Get a report with page references,<br>
+  <strong>A skill for checking whether a paper’s experiments support its claims.</strong><br>
+  Give Codex/Claude Code a PDF, an arXiv link, or an OpenReview link. Get a report with page references,<br>
   recalculated values, error bounds, and a clear account of what remains unverified.
 </p>
 
@@ -20,7 +20,7 @@ For public papers, Codex follows leads to original sources, earlier versions, an
 
 ## Installation
 
-You need Python 3.10+ and a GitHub account with access to this repository.
+You need Python 3.10+.
 
 ```bash
 git clone https://github.com/ShanyueWang/PaperDetective.git
